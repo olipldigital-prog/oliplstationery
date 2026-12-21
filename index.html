@@ -100,7 +100,11 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <div class="field search"><label>Search requests</label><input id="searchRequests" oninput="renderRequests()" placeholder="Search employee, project, department, item..."></div>
 <div class="muted" id="requestCount"></div>
 <div class="table-wrap"><table><thead><tr><th>S.No.</th><th>Employee</th><th>Emp-No</th><th>Mobile</th><th>Project</th><th>Company</th><th>Department</th><th>Date</th><th>Item</th><th>Code</th><th>UOM</th><th>Quantity</th><th>Remarks</th></tr></thead><tbody id="requestBody"></tbody></table></div>
-<div class="actions"><button class="red" onclick="clearRequests()">Clear All Request Records</button></div>
+<div class="actions">
+<button class="green" id="restoreBackupBtn" onclick="restoreBackup()">Restore Backup</button>
+<button class="red" onclick="clearRequests()">Clear All Request Records</button>
+</div>
+<div id="restoreMessage"></div>
 </div>
 <div id="tab-reports" class="hidden">
 <div class="grid"><div><h3>Project-wise Requests</h3><div class="table-wrap"><table><thead><tr><th>Project</th><th>Records</th></tr></thead><tbody id="projectReport"></tbody></table></div></div><div><h3>Department-wise Requests</h3><div class="table-wrap"><table><thead><tr><th>Department</th><th>Records</th></tr></thead><tbody id="departmentReport"></tbody></table></div></div></div>
@@ -112,7 +116,7 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 "use strict";
 
 
-const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbytPqNjxM4kjAHy_gUh_PN4bS2jt4VJX8A-2C-NAhVy9cLT1xtwO8oMUUL3RH2oBIBo/exec';
+const WEB_APP_URL = 'https://script.google.com/macros/s/AKfycbxsEvFZUlHd6eSTh-MoWFBLg9uIvT-2NoOvakIO70Ijp5kaAblLhUOVohVS_3GctWA0lA/exec';
 
 
 const API_URL = WEB_APP_URL;
@@ -219,6 +223,24 @@ async function exportExcel(){
   XLSX.writeFile(wb,"OCEAN_Stationery_Requests_"+today().replaceAll("-","_")+".xlsx");
  }catch(e){alert(e.message);}
 }
+
+async function restoreBackup(){
+ if(!confirm("Restore records from the backup tab into Stationery_Requests? Existing records will be kept and matching duplicates skipped."))return;
+ const btn=$("restoreBackupBtn");
+ btn.disabled=true;btn.textContent="Restoring...";
+ $("restoreMessage").innerHTML="";
+ try{
+  const r=await api({action:"restoreBackup",token});
+  if(!r.success)throw new Error(r.message||"Backup restoration failed.");
+  await refreshAdmin();
+  message("restoreMessage","Backup: "+r.backupRecords+" | Restored: "+r.restored+" | Skipped: "+r.skipped);
+ }catch(e){
+  message("restoreMessage",e.message,true);
+ }finally{
+  btn.disabled=false;btn.textContent="Restore Backup";
+ }
+}
+
 async function clearRequests(){
  if(!confirm("Delete all request records? This cannot be undone. Export Excel first if you need a backup."))return;
  try{const r=await api({action:"clearData",token});if(!r.success)throw new Error(r.message);await refreshAdmin();alert("Request records cleared.");}catch(e){alert(e.message);}
