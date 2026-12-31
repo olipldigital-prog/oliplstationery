@@ -194,7 +194,10 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 </div>
 <div class="actions" style="margin-top:8px">
   <button type="button" class="green" onclick="seedDefaultMasterToBackend()">Sync Default Stationery Items to Sheet</button>
+  <button type="button" class="red" onclick="clearStationeryMasterList()">Remove All Existing Stationery Names</button>
 </div>
+<p class="muted">Use this only when replacing the complete stationery list. It removes master-list names only; submitted request history is retained.</p>
+<div id="clearStationeryMessage"></div>
 <h3>Stationery Master List</h3>
 <div class="grid">
   <div class="field"><label>Search Stationery</label><input id="searchMaster" oninput="renderMaster()" placeholder="Search code or stationery name..."></div>
@@ -652,6 +655,30 @@ function renderMaster(){
    '</td></tr>'
  ).join("") || '<tr><td colspan="4">No matching stationery items found.</td></tr>';
  filterRegDropdowns();
+}
+
+async function clearStationeryMasterList(){
+ const confirmed = confirm("This will permanently remove ALL existing names from the Stationery Master List. Submitted employee request records will NOT be deleted. Continue?");
+ if(!confirmed) return;
+ const second = prompt('To confirm, type CLEAR STATIONERY');
+ if(second !== "CLEAR STATIONERY") {
+   alert("Cancelled. No stationery names were removed.");
+   return;
+ }
+ try {
+   const r = await api({action:"clearStationeryMaster", token});
+   if(!r.success) throw new Error(r.message || "Unable to clear stationery master list.");
+   masterItems = [];
+   publicItems = [];
+   renderMaster();
+   filterRegDropdowns();
+   $("masterCount").textContent = "0";
+   message("clearStationeryMessage", "Removed " + (r.removed || 0) + " existing stationery names. You can now upload your new list.");
+   await refreshAdmin();
+   showTab("master", document.querySelector('[data-tab="master"]'));
+ } catch(e) {
+   message("clearStationeryMessage", e.message, true);
+ }
 }
 
 async function addMasterItem(){
