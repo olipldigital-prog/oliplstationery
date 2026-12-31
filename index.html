@@ -53,7 +53,8 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <div class="admin-head"><h2>Stationery Registration</h2><button onclick="goHome()">Back to Home</button></div>
 <form id="requestForm">
 <div class="grid">
-<div class="field"><label>Name Of The Project <span class="required">*</span></label><select id="project" required><option value="">Choose</option><option>Ctrls-Kochi</option><option>EY-Global Kochi</option></select></div>
+<div class="field"><label>Name Of The Project <span class="required">*</span></label><select id="project" required onchange="updateProjectLocation('project','projectLocation')"><option value="">Choose</option></select></div>
+<div class="field"><label>Project Location</label><input id="projectLocation" readonly placeholder="Automatically detected from selected project"></div>
 <div class="field"><label>Company <span class="required">*</span></label><select id="company" required><option value="">Choose</option><option>Ocean Lifespaces</option></select></div>
 <div class="field"><label>Department <span class="required">*</span></label><select id="department" required><option value="">Choose</option><option>Administration</option><option>Compliances</option><option>EHS &amp; Safety</option><option>HR</option><option>IT</option><option>MEP</option><option>OHC</option><option>P&amp;M</option><option>Planning &amp; Documents</option><option>Project</option><option>QS &amp; Billing</option><option>Quality(QA QC)</option><option>Security Team</option><option>Site Execution</option><option>Store</option><option>Survey</option><option>Other's</option></select></div>
 <div class="field"><label>Employee Name <span class="required">*</span></label><input id="employee" required maxlength="120" placeholder="Employee name"></div>
@@ -107,7 +108,8 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <form id="hkForm">
 <div class="grid">
   <div class="field"><label>Request Date (automatic)</label><input id="hkRequestDate" readonly></div>
-  <div class="field"><label>Name Of The Project <span class="required">*</span></label><select id="hkProject" required><option value="">Choose</option><option>Ctrls-Kochi</option><option>EY-Global Kochi</option></select></div>
+  <div class="field"><label>Name Of The Project <span class="required">*</span></label><select id="hkProject" required onchange="updateProjectLocation('hkProject','hkProjectLocation')"><option value="">Choose</option></select></div>
+  <div class="field"><label>Project Location</label><input id="hkProjectLocation" readonly placeholder="Automatically detected from selected project"></div>
   <div class="field"><label>Company <span class="required">*</span></label><select id="hkCompany" required><option value="">Choose</option><option>Ocean Lifespaces</option></select></div>
   <div class="field"><label>Department <span class="required">*</span></label><select id="hkDepartment" required><option value="">Choose</option><option>Administration</option><option>Compliances</option><option>EHS &amp; Safety</option><option>HR</option><option>IT</option><option>MEP</option><option>OHC</option><option>P&amp;M</option><option>Planning &amp; Documents</option><option>Project</option><option>QS &amp; Billing</option><option>Quality(QA QC)</option><option>Security Team</option><option>Site Execution</option><option>Store</option><option>Survey</option><option>Other's</option></select></div>
   <div class="field"><label>Employee Name <span class="required">*</span></label><input id="hkEmployee" required maxlength="120" placeholder="Employee name"></div>
@@ -248,6 +250,11 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <p class="muted">Add and manage departments. Active departments appear in both Stationery and House Keeping registration forms.</p>
 <div class="grid"><div class="field"><label>Department Name *</label><input id="newDepartmentName" placeholder="Enter department name"></div></div>
 <div class="actions"><button class="primary" onclick="addDepartment()">Add Department</button><button onclick="loadDepartments()">Refresh</button></div>
+<hr>
+<h4>Bulk Add Departments</h4>
+<p class="muted">Paste multiple department names below. Enter one department per line. Existing departments will be skipped automatically.</p>
+<div class="field"><label>Department list</label><textarea id="bulkDepartmentText" rows="7" placeholder="Administration&#10;Accounts&#10;EHS & Safety&#10;Human Resources&#10;Information Technology"></textarea></div>
+<div class="actions"><button class="primary" onclick="bulkAddDepartments()">Upload Department List</button><button onclick="document.getElementById('bulkDepartmentText').value=''">Clear List</button></div>
 <div id="departmentMessage"></div>
 <div class="table-wrap"><table><thead><tr><th>S.No.</th><th>Department</th><th>Status</th><th>Action</th></tr></thead><tbody id="departmentMasterBody"></tbody></table></div>
 </div>
@@ -395,7 +402,6 @@ function addRequestRow() {
   renumberRows();
 }
 
-
 function removeRequestRow(btn) {
   const tbody = $("itemsBody");
   if (tbody.children.length <= 1) {
@@ -447,7 +453,8 @@ async function loadPublicMaster(){
 }
 
 function fillProjectOptions(items){
- const opts = '<option value="">Choose</option>' + items.filter(x=>x.active!==false).map(x=>'<option value="'+escapeHtml(x.name)+'">'+escapeHtml(x.name)+(x.location?' — '+escapeHtml(x.location):'')+'</option>').join("");
+ projects = (items || []).filter(x=>x.active!==false).slice().sort((a,b)=>a.name.localeCompare(b.name));
+ const opts = '<option value="">Choose</option>' + projects.map(x=>'<option value="'+escapeHtml(x.name)+'">'+escapeHtml(x.name)+'</option>').join("");
  ["project", "hkProject"].forEach(id => {
    const sel = $(id);
    if (!sel) return;
@@ -455,6 +462,14 @@ function fillProjectOptions(items){
    sel.innerHTML = opts;
    if (current) sel.value = current;
  });
+ updateProjectLocation("project", "projectLocation");
+ updateProjectLocation("hkProject", "hkProjectLocation");
+}
+function updateProjectLocation(projectSelectId, locationInputId){
+ const projectName = $(projectSelectId)?.value || "";
+ const project = projects.find(x => x.name === projectName);
+ const locationInput = $(locationInputId);
+ if (locationInput) locationInput.value = project ? (project.location || "") : "";
 }
 
 $("requestForm").addEventListener("submit",async e=>{
@@ -467,7 +482,7 @@ $("requestForm").addEventListener("submit",async e=>{
   selected.push({Item:item,UOM:uom,Quantity:Number(qty)});
  }
  if(!selected.length){message("formMessage","Select at least one stationery item.",true);return;}
- const common={Employee:$("employee").value.trim(),"Emp-No":$("empNo").value.trim(),Mobile:$("mobile").value.trim(),Project:$("project").value,Company:$("company").value,Department:$("department").value,Date:today(),Remarks:$("remarks").value.trim()};
+ const common={Employee:$("employee").value.trim(),"Emp-No":$("empNo").value.trim(),Mobile:$("mobile").value.trim(),Project:$("project").value,"Project Location":$("projectLocation").value,Company:$("company").value,Department:$("department").value,Date:today(),Remarks:$("remarks").value.trim()};
  $("submitBtn").disabled=true;$("submitBtn").textContent="Submitting...";
  try{const r=await api({action:"submit",records:selected.map(x=>({...common,...x}))});if(!r.success)throw new Error(r.message||"Unable to save request.");
   message("formMessage",r.saved+" stationery request item(s) saved successfully.");$("requestForm").reset();resetRegForm();
@@ -502,6 +517,19 @@ async function loadDepartments(){
 async function addDepartment(){
  const name=$("newDepartmentName").value.trim(); if(!name){message("departmentMessage","Enter a department name.",true);return;}
  try{const r=await api({action:"addDepartment",token,name});if(!r.success)throw new Error(r.message);$("newDepartmentName").value="";message("departmentMessage","Department added.");await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}
+}
+async function bulkAddDepartments(){
+ const raw=$("bulkDepartmentText").value||"";
+ const names=[...new Set(raw.split(/[\\r\\n,;\\t]+/).map(x=>x.trim()).filter(Boolean))];
+ if(!names.length){message("departmentMessage","Paste at least one department name.",true);return;}
+ if(!confirm("Add "+names.length+" department name(s)? Existing departments will be skipped."))return;
+ try{
+  const r=await api({action:"bulkAddDepartments",token,names});
+  if(!r.success)throw new Error(r.message||"Bulk upload failed.");
+  $("bulkDepartmentText").value="";
+  await loadDepartments();
+  message("departmentMessage","Bulk upload completed. Added: "+r.added+". Already existing: "+r.skipped+".");
+ }catch(e){message("departmentMessage",e.message,true);}
 }
 async function setDepartmentStatus(id,active){try{const r=await api({action:"setDepartmentStatus",token,id,active});if(!r.success)throw new Error(r.message);await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}}
 async function removeDepartment(id,name){if(!confirm('Remove department "'+name+'"? Existing request records will remain unchanged.'))return;try{const r=await api({action:"deleteDepartment",token,id});if(!r.success)throw new Error(r.message);await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}}
@@ -910,6 +938,7 @@ $("hkForm").addEventListener("submit", async e => {
     "Emp-No": $("hkEmpNo").value.trim(),
     Mobile: $("hkMobile").value.trim(),
     Project: $("hkProject").value,
+    "Project Location": $("hkProjectLocation").value,
     Company: $("hkCompany").value,
     Department: $("hkDepartment").value,
     Date: today(),
