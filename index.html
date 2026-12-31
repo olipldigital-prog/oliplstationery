@@ -29,6 +29,8 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 .admin-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.search{max-width:380px;margin:12px 0}
 @media(max-width:850px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.admin-layout{grid-template-columns:205px minmax(0,1fr);gap:14px}}
 @media(max-width:600px){.footer-banner{width:190px;max-height:44px}.site-footer{right:8px;bottom:8px}.admin-layout{grid-template-columns:1fr}.nav{position:static;display:grid;grid-template-columns:1fr 1fr}.nav button{font-size:12px;padding:11px 8px;text-align:center}.admin-content{min-width:0}header{padding:12px}.logo{width:78px;height:70px}.footer-banner{max-height:110px}.card{padding:16px}.grid,.home-grid,.stat-grid{grid-template-columns:1fr}main{padding:0 10px 30px}}
+/* Full-width Admin Dashboard */
+@media(min-width:601px){main:has(#admin:not(.hidden)){width:100%;max-width:none;margin:20px 0;padding:0 2vw 40px}#admin{width:100%;min-height:calc(100vh - 155px)}#admin .admin-layout{grid-template-columns:225px minmax(0,1fr);gap:20px}#admin .admin-content{width:100%;min-width:0}}
 </style>
 </head>
 <body>
@@ -335,7 +337,6 @@ function getCodeForIndex(n) {
   return code;
 }
 
-
 let token = sessionStorage.getItem("stationeryAdminToken") || "";
 let requests = [];
 let masterItems = DEFAULT_STATIONERY_LIST.map((name, i) => ({ code: getCodeForIndex(i), name, active: true }));
@@ -393,6 +394,7 @@ function addRequestRow() {
   tbody.appendChild(tr);
   renumberRows();
 }
+
 
 function removeRequestRow(btn) {
   const tbody = $("itemsBody");
@@ -684,6 +686,7 @@ function renderMaster(){
  $("masterBody").innerHTML = filtered.map((x, index) =>
    '<tr><td><b>' + (index + 1) + '</b></td><td>' + escapeHtml(x.name) + '</td><td>' + (x.active ? 'Available' : 'Hidden from Registration') + '</td>' +
    '<td style="white-space:nowrap">' +
+     '<button style="margin-right:6px" onclick="renameMaster(\'' + escapeHtml(x.code) + '\',\'' + escapeHtml(x.name) + '\')">Rename</button>' +
      '<button style="margin-right:6px" onclick="toggleMaster(\'' + escapeHtml(x.code) + '\',' + (!x.active) + ')">' + (x.active ? 'Hide from Registration' : 'Show in Registration') + '</button>' +
      '<button class="red" onclick="deleteMaster(\'' + escapeHtml(x.code) + '\',\'' + escapeHtml(x.name) + '\')">Remove</button>' +
    '</td></tr>'
@@ -719,6 +722,21 @@ async function addMasterItem(){
  try{const name=$("newItemName").value.trim();const r=await api({action:"addStationery",token,name});if(!r.success)throw new Error(r.message||"Unable to add item.");
  $("newItemName").value="";message("masterMessage","Stationery item saved and sorted alphabetically.");await refreshAdmin();showTab("master",document.querySelector('[data-tab="master"]'));
  }catch(e){message("masterMessage",e.message,true);}
+}
+
+async function renameMaster(code, currentName){
+ const entered = prompt("Enter the new stationery name:", currentName);
+ if (entered === null) return;
+ const name = entered.trim();
+ if (!name) { alert("Stationery name cannot be blank."); return; }
+ if (name === currentName) return;
+ try {
+   const r = await api({action:"renameStationery", token, code, name});
+   if (!r.success) throw new Error(r.message || "Unable to rename stationery item.");
+   message("masterMessage", "Stationery name updated successfully.");
+   await refreshAdmin();
+   showTab("master", document.querySelector('[data-tab="master"]'));
+ } catch(e) { alert(e.message); }
 }
 
 async function toggleMaster(code,active){
