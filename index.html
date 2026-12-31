@@ -193,14 +193,13 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
   <div id="stationeryBulkMessage"></div>
 </div>
 <div class="actions" style="margin-top:8px">
-  <button type="button" class="green" onclick="seedDefaultMasterToBackend()">Sync Default Stationery Items to Sheet</button>
   <button type="button" class="red" onclick="clearStationeryMasterList()">Remove All Existing Stationery Names</button>
 </div>
 <p class="muted">Use this only when replacing the complete stationery list. It removes master-list names only; submitted request history is retained.</p>
 <div id="clearStationeryMessage"></div>
 <h3>Stationery Master List</h3>
 <div class="grid">
-  <div class="field"><label>Search Stationery</label><input id="searchMaster" oninput="renderMaster()" placeholder="Search code or stationery name..."></div>
+  <div class="field"><label>Search Stationery</label><input id="searchMaster" oninput="renderMaster()" placeholder="Search stationery name..."></div>
   <div class="field"><label>Filter by Status</label>
     <select id="filterMasterStatus" onchange="renderMaster()">
       <option value="all">All</option>
@@ -209,7 +208,7 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
     </select>
   </div>
 </div>
-<div class="table-wrap"><table><thead><tr><th>Code</th><th>Type of Stationery</th><th>Status</th><th>Action</th></tr></thead><tbody id="masterBody"></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>S.No.</th><th>Type of Stationery</th><th>Status</th><th>Action</th></tr></thead><tbody id="masterBody"></tbody></table></div>
 </div>
 <div id="tab-housekeeping-master" class="hidden">
 <h3>Register New House Keeping Material</h3>
@@ -327,6 +326,7 @@ function getCodeForIndex(n) {
   return code;
 }
 
+
 let token = sessionStorage.getItem("stationeryAdminToken") || "";
 let requests = [];
 let masterItems = DEFAULT_STATIONERY_LIST.map((name, i) => ({ code: getCodeForIndex(i), name, active: true }));
@@ -423,7 +423,7 @@ async function loadPublicMaster(){
  try{
    const r = await api({action:"getPublicMaster"});
    if(r.success){
-     if((r.items||[]).length > 0) publicItems = r.items;
+     publicItems = r.items || [];
      filterRegDropdowns();
      fillProjectOptions(r.projects||[]);
    }
@@ -472,13 +472,8 @@ async function refreshAdmin(){
   const [a,b,c,d]=await Promise.all([api({action:"getData",token}),api({action:"getMaster",token}),api({action:"getReports",token}),api({action:"getProjects",token})]);
   if(!a.success||!b.success||!c.success||!d.success)throw new Error(a.message||b.message||c.message||"Unable to load dashboard.");
   requests=a.records||[];
-  if((b.items||[]).length > 0){
-    masterItems=b.items;
-    publicItems=b.items.filter(x=>x.active!==false);
-  } else {
-    masterItems=DEFAULT_STATIONERY_LIST.map((name, i) => ({ code: getCodeForIndex(i), name, active: true }));
-    publicItems=[...masterItems];
-  }
+  masterItems = b.items || [];
+  publicItems = masterItems.filter(x => x.active !== false);
   projects=d.projects||[];
   renderRequests();renderMaster();renderReports(c.reports||{});renderProjects();
   $("totalCount").textContent=requests.length;$("masterCount").textContent=masterItems.length;$("projectCount").textContent=projects.length;setDate();
@@ -643,12 +638,12 @@ function renderMaster(){
  const q = ($("searchMaster")?.value || "").trim().toLowerCase();
  const st = ($("filterMasterStatus")?.value || "all");
  const filtered = masterItems.filter(x => {
-   const matchesQ = !q || x.name.toLowerCase().includes(q) || (x.code || "").toLowerCase().includes(q);
+   const matchesQ = !q || x.name.toLowerCase().includes(q);
    const matchesSt = st === "all" || (st === "active" && x.active) || (st === "inactive" && !x.active);
    return matchesQ && matchesSt;
  });
- $("masterBody").innerHTML = filtered.map(x =>
-   '<tr><td><b>' + escapeHtml(x.code) + '</b></td><td>' + escapeHtml(x.name) + '</td><td>' + (x.active ? 'Active' : 'Inactive') + '</td>' +
+ $("masterBody").innerHTML = filtered.map((x, index) =>
+   '<tr><td><b>' + (index + 1) + '</b></td><td>' + escapeHtml(x.name) + '</td><td>' + (x.active ? 'Active' : 'Inactive') + '</td>' +
    '<td style="white-space:nowrap">' +
      '<button style="margin-right:6px" onclick="toggleMaster(\'' + escapeHtml(x.code) + '\',' + (!x.active) + ')">' + (x.active ? 'Deactivate' : 'Activate') + '</button>' +
      '<button class="red" onclick="deleteMaster(\'' + escapeHtml(x.code) + '\',\'' + escapeHtml(x.name) + '\')">Remove</button>' +
