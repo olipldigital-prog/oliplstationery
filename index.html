@@ -158,6 +158,7 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <button class="active" data-tab="dashboard" onclick="showTab('dashboard',this)">Dashboard</button>
 <button data-tab="master" onclick="showTab('master',this)">Stationery Registration / Master</button>
 <button data-tab="housekeeping-master" onclick="showTab('housekeeping-master',this)">House Keeping Materials</button>
+<button data-tab="departments" onclick="showTab('departments',this)">Department Master</button>
 <button data-tab="requests" onclick="showTab('requests',this)">View All Requests</button>
 <button data-tab="reports" onclick="showTab('reports',this)">Project &amp; Department Reports</button>
 <button data-tab="password" onclick="showTab('password',this)">Password Management</button>
@@ -181,7 +182,7 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <div class="table-wrap"><table><thead><tr><th>Project Name</th><th>Project Location</th><th>Status</th></tr></thead><tbody id="projectMasterBody"></tbody></table></div>
 <hr style="border:0;border-top:1px solid var(--line);margin:25px 0">
 <h3>Register New Stationery</h3>
-<p class="muted">Codes are assigned automatically: A–Z, AA, AB, AC and onwards. Existing codes are never changed.</p>
+<p class="muted">New stationery items are automatically arranged in alphabetical order. Use the Admin master list to hide unavailable items from employee registration or show them again when available.</p>
 <div class="grid"><div class="field"><label>Type of Stationery <span class="required">*</span></label><input id="newItemName" placeholder="Enter stationery name"></div></div>
 <div class="actions"><button class="primary" onclick="addMasterItem()">Save Stationery</button></div><div id="masterMessage"></div>
 <div class="card" style="background:#f7f9fc;border:1px solid var(--line);margin-top:14px">
@@ -195,7 +196,7 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <div class="actions" style="margin-top:8px">
   <button type="button" class="red" onclick="clearStationeryMasterList()">Remove All Existing Stationery Names</button>
 </div>
-<p class="muted">Use this only when replacing the complete stationery list. It removes master-list names only; submitted request history is retained.</p>
+<p class="muted">Use this only when replacing the complete stationery list. It removes master-list names only; submitted request history is retained. Use Hide from Registration to make an unavailable item invisible to employees while keeping it in this Admin list.</p>
 <div id="clearStationeryMessage"></div>
 <h3>Stationery Master List</h3>
 <div class="grid">
@@ -239,6 +240,14 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <button class="red" onclick="clearRequests()">Clear All Request Records</button>
 </div>
 <div id="restoreMessage"></div>
+</div>
+<div id="tab-departments" class="hidden">
+<h3>Department Master</h3>
+<p class="muted">Add and manage departments. Active departments appear in both Stationery and House Keeping registration forms.</p>
+<div class="grid"><div class="field"><label>Department Name *</label><input id="newDepartmentName" placeholder="Enter department name"></div></div>
+<div class="actions"><button class="primary" onclick="addDepartment()">Add Department</button><button onclick="loadDepartments()">Refresh</button></div>
+<div id="departmentMessage"></div>
+<div class="table-wrap"><table><thead><tr><th>S.No.</th><th>Department</th><th>Status</th><th>Action</th></tr></thead><tbody id="departmentMasterBody"></tbody></table></div>
 </div>
 <div id="tab-password" class="hidden">
 <h3>Password Management</h3>
@@ -326,6 +335,7 @@ function getCodeForIndex(n) {
   return code;
 }
 
+
 let token = sessionStorage.getItem("stationeryAdminToken") || "";
 let requests = [];
 let masterItems = DEFAULT_STATIONERY_LIST.map((name, i) => ({ code: getCodeForIndex(i), name, active: true }));
@@ -334,7 +344,7 @@ let projects = [];
 let housekeepingItems = [];
 
 const $ = id => document.getElementById(id);
-function today(){return new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"2-digit",year:"numeric"}).format(new Date());}
+function today(){const p=new Intl.DateTimeFormat("en-GB",{timeZone:"Asia/Kolkata",day:"2-digit",month:"2-digit",year:"numeric"}).formatToParts(new Date());const v={};p.forEach(x=>{if(x.type!=="literal")v[x.type]=x.value;});return v.day+"-"+v.month+"-"+v.year;}
 function setDate(){$("requestDate").value=today();if($("hkRequestDate"))$("hkRequestDate").value=today();$("adminDate").textContent="Current Date: "+today();}
 setDate();
 function escapeHtml(v){return String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
@@ -355,9 +365,10 @@ function message(id,msg,error=false){$(id).innerHTML='<div class="'+(error?'erro
 function buildItemOptionsHtml(items, currentVal="") {
   const q = ($("regSearch")?.value || "").trim().toLowerCase();
   const letter = ($("regLetterFilter")?.value || "").trim().toUpperCase();
-  const active = (items || []).filter(x => x.active !== false);
+  const active = (items || []).filter(x => x.active !== false)
+    .slice().sort((a,b) => String(a.name||"").localeCompare(String(b.name||""), undefined, {sensitivity:"base"}));
   const filtered = active.filter(x => {
-    const matchesSearch = !q || x.name.toLowerCase().includes(q) || (x.code || "").toLowerCase().includes(q);
+    const matchesSearch = !q || x.name.toLowerCase().includes(q);
     const matchesLetter = !letter || x.name.toUpperCase().startsWith(letter);
     return matchesSearch && matchesLetter;
   });
@@ -367,7 +378,7 @@ function buildItemOptionsHtml(items, currentVal="") {
     if (found) list = [found, ...list];
   }
   return '<option value="">Choose (' + filtered.length + ' items)</option>' +
-    list.map(x => '<option value="' + escapeHtml(x.name) + '"' + (x.name === currentVal ? ' selected' : '') + '>' + escapeHtml(x.code + " - " + x.name) + '</option>').join("");
+    list.map(x => '<option value="' + escapeHtml(x.name) + '"' + (x.name === currentVal ? ' selected' : '') + '>' + escapeHtml(x.name) + '</option>').join("");
 }
 
 function addRequestRow() {
@@ -426,6 +437,8 @@ async function loadPublicMaster(){
      filterRegDropdowns();
      fillProjectOptions(r.projects||[]);
    }
+   const d = await api({action:"getPublicDepartments"});
+   if(d.success){ departmentItems=d.items||[]; renderDepartmentDropdowns(); }
  } catch(e){
    filterRegDropdowns();
  }
@@ -466,6 +479,31 @@ async function adminLogin(){
  }catch(e){message("loginMessage",e.message,true);}finally{$("loginBtn").disabled=false;}
 }
 
+let departmentItems = [];
+function renderDepartmentDropdowns(){
+ const ids=["department","hkDepartment"];
+ ids.forEach(id=>{
+  const el=$(id); if(!el)return;
+  const selected=el.value;
+  const active=departmentItems.filter(x=>x.active!==false).slice().sort((a,b)=>a.name.localeCompare(b.name));
+  el.innerHTML='<option value="">Choose</option>'+active.map(x=>'<option value="'+escapeHtml(x.name)+'">'+escapeHtml(x.name)+'</option>').join("");
+  if(active.some(x=>x.name===selected))el.value=selected;
+ });
+}
+async function loadDepartments(){
+ const r=await api({action:"getDepartments",token});
+ if(!r.success)throw new Error(r.message||"Unable to load departments.");
+ departmentItems=r.items||[];
+ $("departmentMasterBody").innerHTML=departmentItems.slice().sort((a,b)=>a.name.localeCompare(b.name)).map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml(x.name)+'</td><td>'+(x.active?'Active':'Hidden')+'</td><td><button onclick="setDepartmentStatus(\''+escapeHtml(x.id)+'\','+(!x.active)+')">'+(x.active?'Hide':'Show')+'</button> <button class="red" onclick="removeDepartment(\''+escapeHtml(x.id)+'\',\''+escapeHtml(x.name)+'\')">Remove</button></td></tr>').join("")||'<tr><td colspan="4">No departments added.</td></tr>';
+ renderDepartmentDropdowns();
+}
+async function addDepartment(){
+ const name=$("newDepartmentName").value.trim(); if(!name){message("departmentMessage","Enter a department name.",true);return;}
+ try{const r=await api({action:"addDepartment",token,name});if(!r.success)throw new Error(r.message);$("newDepartmentName").value="";message("departmentMessage","Department added.");await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}
+}
+async function setDepartmentStatus(id,active){try{const r=await api({action:"setDepartmentStatus",token,id,active});if(!r.success)throw new Error(r.message);await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}}
+async function removeDepartment(id,name){if(!confirm('Remove department "'+name+'"? Existing request records will remain unchanged.'))return;try{const r=await api({action:"deleteDepartment",token,id});if(!r.success)throw new Error(r.message);await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}}
+
 async function refreshAdmin(){
  try{
   const [a,b,c,d]=await Promise.all([api({action:"getData",token}),api({action:"getMaster",token}),api({action:"getReports",token}),api({action:"getProjects",token})]);
@@ -474,13 +512,13 @@ async function refreshAdmin(){
   masterItems = b.items || [];
   publicItems = masterItems.filter(x => x.active !== false);
   projects=d.projects||[];
-  renderRequests();renderMaster();renderReports(c.reports||{});renderProjects();
+  renderRequests();renderMaster();renderReports(c.reports||{});renderProjects();await loadDepartments();
   $("totalCount").textContent=requests.length;$("masterCount").textContent=masterItems.length;$("projectCount").textContent=projects.length;setDate();
  }catch(e){message("loginMessage",e.message,true);if(/session expired/i.test(e.message)){adminLogout();}}
 }
 
 function showTab(name,btn){
- ["dashboard","master","housekeeping-master","requests","reports","password"].forEach(x=>$("tab-"+x).classList.toggle("hidden",x!==name));
+ ["dashboard","master","housekeeping-master","departments","requests","reports","password"].forEach(x=>$("tab-"+x).classList.toggle("hidden",x!==name));
  if(name==="housekeeping-master") loadHousekeepingMaster();
  document.querySelectorAll(".nav button").forEach(x=>x.classList.remove("active"));if(btn)btn.classList.add("active");
 }
@@ -636,15 +674,17 @@ async function addProject(){
 function renderMaster(){
  const q = ($("searchMaster")?.value || "").trim().toLowerCase();
  const st = ($("filterMasterStatus")?.value || "all");
- const filtered = masterItems.filter(x => {
-   const matchesQ = !q || x.name.toLowerCase().includes(q);
-   const matchesSt = st === "all" || (st === "active" && x.active) || (st === "inactive" && !x.active);
-   return matchesQ && matchesSt;
- });
+ const filtered = masterItems.slice()
+   .sort((a,b) => String(a.name||"").localeCompare(String(b.name||""), undefined, {sensitivity:"base"}))
+   .filter(x => {
+     const matchesQ = !q || x.name.toLowerCase().includes(q);
+     const matchesSt = st === "all" || (st === "active" && x.active) || (st === "inactive" && !x.active);
+     return matchesQ && matchesSt;
+   });
  $("masterBody").innerHTML = filtered.map((x, index) =>
-   '<tr><td><b>' + (index + 1) + '</b></td><td>' + escapeHtml(x.name) + '</td><td>' + (x.active ? 'Active' : 'Inactive') + '</td>' +
+   '<tr><td><b>' + (index + 1) + '</b></td><td>' + escapeHtml(x.name) + '</td><td>' + (x.active ? 'Available' : 'Hidden from Registration') + '</td>' +
    '<td style="white-space:nowrap">' +
-     '<button style="margin-right:6px" onclick="toggleMaster(\'' + escapeHtml(x.code) + '\',' + (!x.active) + ')">' + (x.active ? 'Deactivate' : 'Activate') + '</button>' +
+     '<button style="margin-right:6px" onclick="toggleMaster(\'' + escapeHtml(x.code) + '\',' + (!x.active) + ')">' + (x.active ? 'Hide from Registration' : 'Show in Registration') + '</button>' +
      '<button class="red" onclick="deleteMaster(\'' + escapeHtml(x.code) + '\',\'' + escapeHtml(x.name) + '\')">Remove</button>' +
    '</td></tr>'
  ).join("") || '<tr><td colspan="4">No matching stationery items found.</td></tr>';
@@ -677,7 +717,7 @@ async function clearStationeryMasterList(){
 
 async function addMasterItem(){
  try{const name=$("newItemName").value.trim();const r=await api({action:"addStationery",token,name});if(!r.success)throw new Error(r.message||"Unable to add item.");
- $("newItemName").value="";message("masterMessage","Stationery saved with code "+r.item.code+".");await refreshAdmin();showTab("master",document.querySelector('[data-tab="master"]'));
+ $("newItemName").value="";message("masterMessage","Stationery item saved and sorted alphabetically.");await refreshAdmin();showTab("master",document.querySelector('[data-tab="master"]'));
  }catch(e){message("masterMessage",e.message,true);}
 }
 
@@ -687,11 +727,11 @@ async function toggleMaster(code,active){
 }
 
 async function deleteMaster(code, name){
- if(!confirm("Permanently remove \"" + name + "\" (" + code + ") from the stationery master?")) return;
+ if(!confirm("Permanently remove \"" + name + "\" from the stationery master?")) return;
  try{
    const r = await api({action:"deleteStationery", token, code});
    if(!r.success) throw new Error(r.message || "Unable to remove item.");
-   message("masterMessage", "Removed " + name + " (" + code + ").");
+   message("masterMessage", "Removed " + name + ".");
    await refreshAdmin();
    showTab("master", document.querySelector('[data-tab="master"]'));
  }catch(e){alert(e.message);}
