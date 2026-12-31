@@ -197,6 +197,16 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
   <div class="actions"><button class="green" type="button" onclick="bulkUploadMaster('stationery')">Upload Stationery List</button></div>
   <div id="stationeryBulkMessage"></div>
 </div>
+<div class="card" style="background:#f7f9fc;border:1px solid var(--line);margin-top:14px">
+  <h3>Stationery Master Backup</h3>
+  <p class="muted">Download a backup of all stationery names and their Active/Hidden status, or restore a previously downloaded JSON backup.</p>
+  <div class="actions">
+    <button type="button" class="green" onclick="downloadMasterBackup('stationery')">Download Stationery Backup</button>
+  </div>
+  <div class="field"><label>Restore Stationery Backup (JSON file)</label><input id="stationeryRestoreFile" type="file" accept=".json,application/json"></div>
+  <div class="actions"><button type="button" class="primary" onclick="restoreMasterBackup('stationery')">Restore Stationery Backup</button></div>
+  <div id="stationeryBackupMessage"></div>
+</div>
 <div class="actions" style="margin-top:8px">
   <button type="button" class="red" onclick="clearStationeryMasterList()">Remove All Existing Stationery Names</button>
 </div>
@@ -231,6 +241,16 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
   <div class="actions"><button class="green" type="button" onclick="bulkUploadMaster('housekeeping')">Upload House Keeping List</button></div>
   <div id="housekeepingBulkMessage"></div>
 </div>
+<div class="card" style="background:#f7f9fc;border:1px solid var(--line);margin-top:14px">
+  <h3>House Keeping Master Backup</h3>
+  <p class="muted">Download a backup of all housekeeping material names and their Active/Inactive status, or restore a previously downloaded JSON backup.</p>
+  <div class="actions">
+    <button type="button" class="green" onclick="downloadMasterBackup('housekeeping')">Download House Keeping Backup</button>
+  </div>
+  <div class="field"><label>Restore House Keeping Backup (JSON file)</label><input id="housekeepingRestoreFile" type="file" accept=".json,application/json"></div>
+  <div class="actions"><button type="button" class="primary" onclick="restoreMasterBackup('housekeeping')">Restore House Keeping Backup</button></div>
+  <div id="housekeepingBackupMessage"></div>
+</div>
 <h3>House Keeping Materials Master List</h3>
 <div class="field search"><label>Search House Keeping Material</label><input id="searchHkMaster" oninput="renderHousekeepingMaster()" placeholder="Search material name..."></div>
 <div class="table-wrap"><table><thead><tr><th>S.No.</th><th>Material Name</th><th>Status</th><th>Action</th></tr></thead><tbody id="hkMasterBody"></tbody></table></div>
@@ -254,7 +274,7 @@ table{border-collapse:collapse;width:100%;min-width:720px}th,td{border:1px solid
 <h4>Bulk Add Departments</h4>
 <p class="muted">Paste multiple department names below. Enter one department per line. Existing departments will be skipped automatically.</p>
 <div class="field"><label>Department list</label><textarea id="bulkDepartmentText" rows="7" placeholder="Administration&#10;Accounts&#10;EHS & Safety&#10;Human Resources&#10;Information Technology"></textarea></div>
-<div class="actions"><button class="primary" onclick="bulkAddDepartments()">Upload Department List</button><button onclick="document.getElementById('bulkDepartmentText').value=''">Clear List</button></div>
+<div class="actions"><button class="primary" onclick="bulkAddDepartments()">Add Department List</button><button class="red" onclick="replaceDepartmentList()">Replace Master List</button><button onclick="document.getElementById('bulkDepartmentText').value=''">Clear List</button></div>
 <div id="departmentMessage"></div>
 <div class="table-wrap"><table><thead><tr><th>S.No.</th><th>Department</th><th>Status</th><th>Action</th></tr></thead><tbody id="departmentMasterBody"></tbody></table></div>
 </div>
@@ -511,7 +531,7 @@ async function loadDepartments(){
  const r=await api({action:"getDepartments",token});
  if(!r.success)throw new Error(r.message||"Unable to load departments.");
  departmentItems=r.items||[];
- $("departmentMasterBody").innerHTML=departmentItems.slice().sort((a,b)=>a.name.localeCompare(b.name)).map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml(x.name)+'</td><td>'+(x.active?'Active':'Hidden')+'</td><td><button onclick="setDepartmentStatus(\''+escapeHtml(x.id)+'\','+(!x.active)+')">'+(x.active?'Hide':'Show')+'</button> <button class="red" onclick="removeDepartment(\''+escapeHtml(x.id)+'\',\''+escapeHtml(x.name)+'\')">Remove</button></td></tr>').join("")||'<tr><td colspan="4">No departments added.</td></tr>';
+ $("departmentMasterBody").innerHTML=departmentItems.slice().sort((a,b)=>a.name.localeCompare(b.name)).map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+escapeHtml(x.name)+'</td><td>'+(x.active?'Active':'Hidden')+'</td><td><button onclick="setDepartmentStatus(\''+escapeHtml(x.id)+'\','+(!x.active)+')">'+(x.active?'Hide':'Show')+'</button> <button onclick="renameDepartment(\''+escapeHtml(x.id)+'\')">Rename</button> <button class="red" onclick="removeDepartment(\''+escapeHtml(x.id)+'\',\''+escapeHtml(x.name)+'\')">Remove</button></td></tr>').join("")||'<tr><td colspan="4">No departments added.</td></tr>';
  renderDepartmentDropdowns();
 }
 async function addDepartment(){
@@ -520,7 +540,7 @@ async function addDepartment(){
 }
 async function bulkAddDepartments(){
  const raw=$("bulkDepartmentText").value||"";
- const names=[...new Set(raw.split(/[\\r\\n,;\\t]+/).map(x=>x.trim()).filter(Boolean))];
+ const names=[...new Set(raw.split(/[\r\n,;\t]+/).map(x=>x.trim()).filter(Boolean))];
  if(!names.length){message("departmentMessage","Paste at least one department name.",true);return;}
  if(!confirm("Add "+names.length+" department name(s)? Existing departments will be skipped."))return;
  try{
@@ -530,6 +550,20 @@ async function bulkAddDepartments(){
   await loadDepartments();
   message("departmentMessage","Bulk upload completed. Added: "+r.added+". Already existing: "+r.skipped+".");
  }catch(e){message("departmentMessage",e.message,true);}
+}
+async function replaceDepartmentList(){
+ const raw=$("bulkDepartmentText").value||"";
+ const names=[...new Set(raw.split(/[\r\n,;\t]+/).map(x=>x.trim()).filter(Boolean))];
+ if(!names.length){message("departmentMessage","Paste the complete department list first.",true);return;}
+ if(!confirm("Replace all Department Master entries with these "+names.length+" names? Existing request history will not be changed."))return;
+ try{const r=await api({action:"replaceDepartments",token,names});if(!r.success)throw new Error(r.message||"Replace failed.");await loadDepartments();$("bulkDepartmentText").value="";message("departmentMessage","Department Master replaced. Added: "+r.added+".");}catch(e){message("departmentMessage",e.message,true);}
+}
+async function renameDepartment(id){
+ const current=(departmentItems.find(x=>String(x.id)===String(id))||{}).name||"";
+ const name=prompt("Enter the corrected department name:",current);
+ if(name===null)return;
+ if(!name.trim()){message("departmentMessage","Department name cannot be blank.",true);return;}
+ try{const r=await api({action:"renameDepartment",token,id,name:name.trim()});if(!r.success)throw new Error(r.message||"Rename failed.");await loadDepartments();message("departmentMessage","Department renamed successfully.");}catch(e){message("departmentMessage",e.message,true);}
 }
 async function setDepartmentStatus(id,active){try{const r=await api({action:"setDepartmentStatus",token,id,active});if(!r.success)throw new Error(r.message);await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}}
 async function removeDepartment(id,name){if(!confirm('Remove department "'+name+'"? Existing request records will remain unchanged.'))return;try{const r=await api({action:"deleteDepartment",token,id});if(!r.success)throw new Error(r.message);await loadDepartments();}catch(e){message("departmentMessage",e.message,true);}}
@@ -664,6 +698,40 @@ async function bulkUploadMaster(kind){
    textEl.value="";fileEl.value="";
    const skipped=names.length-missing.length;
    message(msgId,"Upload finished. Added: "+added+". Already existing: "+skipped+". Failed: "+failed.length+(failed.length?". Failed items: "+failed.slice(0,8).join("; "):""));
+ }catch(e){message(msgId,e.message,true);}
+}
+
+async function downloadMasterBackup(kind){
+ const isStationery=kind==="stationery";
+ const msgId=isStationery?"stationeryBackupMessage":"housekeepingBackupMessage";
+ try{
+  const r=await api({action:"getMasterBackup",token,kind});
+  if(!r.success)throw new Error(r.message||"Unable to create backup.");
+  const backup={app:"Ocean Lifespaces Stationery Management",backupType:kind,version:1,createdAt:new Date().toISOString(),items:r.items||[]};
+  const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
+  const url=URL.createObjectURL(blob);const a=document.createElement("a");
+  const stamp=new Date().toISOString().slice(0,10);
+  a.href=url;a.download=(kind==="stationery"?"Ocean_Stationery_Master_Backup_":"Ocean_Housekeeping_Master_Backup_")+stamp+".json";
+  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
+  message(msgId,"Backup downloaded successfully. Records: "+backup.items.length+".");
+ }catch(e){message(msgId,e.message,true);}
+}
+async function restoreMasterBackup(kind){
+ const isStationery=kind==="stationery";
+ const fileEl=$(isStationery?"stationeryRestoreFile":"housekeepingRestoreFile");
+ const msgId=isStationery?"stationeryBackupMessage":"housekeepingBackupMessage";
+ const file=fileEl.files&&fileEl.files[0];
+ if(!file){message(msgId,"Please choose the previously downloaded JSON backup file.",true);return;}
+ try{
+  const backup=JSON.parse(await file.text());
+  if(backup.backupType!==kind||!Array.isArray(backup.items))throw new Error("This backup file does not match the selected master list or has an invalid format.");
+  if(!backup.items.length)throw new Error("The backup file contains no records.");
+  if(!confirm("Restore "+backup.items.length+" "+(isStationery?"stationery":"housekeeping")+" records? This will replace only this master list. Request history and the other master list will not be changed."))return;
+  const r=await api({action:"restoreMasterBackup",token,kind,items:backup.items});
+  if(!r.success)throw new Error(r.message||"Backup restoration failed.");
+  fileEl.value="";
+  if(isStationery)await refreshAdmin();else await loadHousekeepingMaster();
+  message(msgId,"Backup restored successfully. Restored: "+r.restored+". Duplicate/invalid skipped: "+r.skipped+".");
  }catch(e){message(msgId,e.message,true);}
 }
 
