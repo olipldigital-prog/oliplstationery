@@ -326,7 +326,6 @@ function getCodeForIndex(n) {
   return code;
 }
 
-
 let token = sessionStorage.getItem("stationeryAdminToken") || "";
 let requests = [];
 let masterItems = DEFAULT_STATIONERY_LIST.map((name, i) => ({ code: getCodeForIndex(i), name, active: true }));
